@@ -10,7 +10,7 @@ Draw, trace or write letters, and turn them into a real font. Free, open source,
 
 ## Set it up
 
-**Just use it.** Open the app link under *About* on this page. To keep it like an app, choose *Install* or *Add to Home Screen* in the browser menu. After the first visit it also works offline.
+**Just use it.** Open **[noamnemo.github.io/beezier](https://noamnemo.github.io/beezier/)**. To keep it like an app, choose *Install* or *Add to Home Screen* in the browser menu. After the first visit it also works offline.
 
 **Run it on your own computer.** You need [Node.js](https://nodejs.org) 22 or later and Git.
 
