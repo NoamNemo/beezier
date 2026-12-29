@@ -1,0 +1,48 @@
+{
+  "name": "beezier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "clipper2-wasm": "^0.4.0",
+    "esm-potrace-wasm": "^0.5.1",
+    "idb": "^8.0.4",
+    "opentype.js": "^2.0.2",
+    "paper": "^0.17.1",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wawoff2": "^2.0.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource/amatic-sc": "^6.0.1",
+    "@fontsource/frank-ruhl-libre": "^6.0.0",
+    "@fontsource/heebo": "^6.0.0",
+    "@fontsource/rubik": "^6.0.0",
+    "@fontsource/secular-one": "^6.0.0",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "starters": "node scripts/run.mjs scripts/build-starters.ts",
+    "licenses": "node scripts/build-licenses.mjs",
+    "fonts": "node scripts/run.mjs scripts/sample-fonts.ts .fonts && python3 scripts/check-fonts.py .fonts"
+  },
+  "description": "Draw, trace or write letters and turn them into a real font. Free, open source and offline."
+}
