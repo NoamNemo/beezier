@@ -78,7 +78,11 @@ export function ribbon(c: Contour, thin: number, lands: (p: Pt) => boolean): Rib
   const sides = segs.map((s, i) => {
     const w = walk[i], face = facing(s, w, W[i], W[(i + 1) % n]), curl = w.line ? 0 : Math.abs(turn(sub(s[1], s[0]), sub(s[2], s[1]))) + Math.abs(turn(sub(s[2], s[1]), sub(s[3], s[2])));
     const both = (d: number): [Pt, Pt] => { const p = w.at(d), v = mul(left(face(d)), width[i].at(d) / 2); return [add(p, v), sub(p, v)]; };
-    const steps = w.line && width[i].even ? 1 : Math.min(240, Math.max(8, Math.ceil(Math.max(w.L / 8, curl / 0.06)))), pts = Array.from({ length: steps + 1 }, (_, k) => both((w.L * k) / steps));
+    const n0 = w.line && width[i].even ? 1 : Math.min(240, Math.max(8, Math.ceil(Math.max(w.L / 8, curl / 0.06)))), ds = [0];
+    // Where the line turns almost on the spot, steps get as small as the turn needs.
+    const walkTo = (a: number, b: number, depth: number) => { if (depth && !w.line && Math.abs(turn(face(a), face(b))) > 0.1) { const m = (a + b) / 2; walkTo(a, m, depth - 1); walkTo(m, b, depth - 1); } else ds.push(b); };
+    for (let k = 1; k <= n0; k++) walkTo((w.L * (k - 1)) / n0, (w.L * k) / n0, 9);
+    const pts = ds.map(both), steps = pts.length - 1;
     for (let k = 1; k <= steps; k++) { const [a, b] = pts[k - 1], [e, f] = pts[k]; ccw(a, b, f); ccw(a, f, e); }
     const e = Math.min(1, w.L / 20), run = (from: number, to: number, face: Pt) => { const p = both(from), q = both(to); return [0, 1].map((k) => { const v = unit(sub(q[k], p[k])); return v.x * face.x + v.y * face.y > 0.5 ? v : face; }) as [Pt, Pt]; };
     return { pts, start: run(0, e, face(0)), end: run(w.L - e, w.L, face(w.L)), t0: face(0), t1: face(w.L) };
@@ -86,11 +90,13 @@ export function ribbon(c: Contour, thin: number, lands: (p: Pt) => boolean): Rib
   // Corners between two segments.
   for (let i = c.closed ? 0 : 1; i < (c.closed ? n : n - 1); i++) {
     const a = sides[(i - 1 + m) % m], b = sides[i % m], k = turn(a.t1, b.t0), p = c.nodes[i], h = W[i] / 2;
-    if (Math.abs(k) < 0.02) continue;
+    if (Math.abs(k) < 1e-4) continue;
     const o = k > 0 ? 1 : 0, A = a.pts[a.pts.length - 1][o], B = b.pts[0][o], x = meet(A, a.end[o], B, b.start[o]), far = h * 5;
-    if (!x || x.u < 0 || x.v > 0 || x.u > far || -x.v > far) { ccw(p, A, B); continue; }
+    // The filling reaches a little into both parts: pieces that only touch could leave a hairline gap.
+    const out = unit(sub(mul(add(A, B), 0.5), p)), q = sub(p, mul(out, Math.min(h * 0.5, 3)));
+    if (Math.abs(k) < 0.02 || !x || x.u < 0 || x.v > 0 || x.u > far || -x.v > far) { ccw(q, A, p); ccw(q, p, B); ccw(q, A, B); continue; }
     const tip = add(A, mul(a.end[o], x.u));
-    ccw(p, A, tip); ccw(p, tip, B);
+    ccw(q, A, tip); ccw(q, tip, B);
     // Outside and inside of a rounded corner share one centre, so the line keeps its thickness.
     tags.push({ ...tip, r: R(i) });
     const inner = crossing(a.pts.map((q) => q[1 - o]).reverse(), b.pts.map((q) => q[1 - o]), h * 6);
@@ -102,6 +108,12 @@ export function ribbon(c: Contour, thin: number, lands: (p: Pt) => boolean): Rib
       const p = c.nodes[i], h = W[i] / 2, last = i > 0, s = sides[last ? m - 1 : 0];
       if (lands(p)) continue;
       const [a, b] = last ? s.pts[s.pts.length - 1] : s.pts[0], t = last ? s.t1 : mul(s.t0, -1), [u, v] = last ? s.end : (s.start.map((q) => mul(q, -1)) as [Pt, Pt]);
+      // A fully round end is a half circle.
+      if (R(i) >= h * 0.98) {
+        const from = sub(a, p), N = Math.max(12, Math.ceil(h / 3)), arc = Array.from({ length: N + 1 }, (_, k) => { const v = (Math.PI * k) / N, side = Math.cos(v), out = Math.sin(v) * h; return { x: p.x + from.x * side + t.x * out, y: p.y + from.y * side + t.y * out }; });
+        for (let k = 1; k <= N; k++) ccw(sub(p, mul(t, Math.min(h * 0.5, 3))), arc[k - 1], arc[k]);
+        continue;
+      }
       const steep = Math.abs(t.y), edge = p.y < lo + 12 || p.y > hi - 12;
       // Each side runs on in its own direction until the end of the line.
       const reach = (q: Pt, d: Pt, e: number) => add(q, mul(d, e / Math.max(0.3, d.x * t.x + d.y * t.y)));
@@ -110,8 +122,7 @@ export function ribbon(c: Contour, thin: number, lands: (p: Pt) => boolean): Rib
       if (st.cap === 'flat' && c.nodes[i].r === undefined && steep > 0.6 && steep < 0.999 && edge) { const y = p.y + Math.sign(t.y) * h; A = add(a, mul(u, (y - a.y) / u.y)); B = add(b, mul(v, (y - b.y) / v.y)); }
       else if (st.cap === 'butt') { A = a; B = b; }
       if (A !== a) ccw(a, b, B, A);
-      // A fully round end takes all the room there is, also where the line gets thinner.
-      const r = R(i) >= h * 0.98 ? h * 1.4 : R(i);
+      const r = R(i);
       tags.push({ ...A, r }, { ...B, r });
     }
   }

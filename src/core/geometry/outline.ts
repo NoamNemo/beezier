@@ -158,7 +158,7 @@ function build(src: Contour[], o: ShapeOptions): Shaped {
         tags = tags.map((t) => ({ ...put(t), r: t.r }));
       }
     }
-    out = polys.filter((p) => Math.abs(polyArea(p)) > 20).map((p) => refit(p));
+    out = polys.filter((p) => Math.abs(polyArea(p)) > 20).map((p) => refit(p, 0.5));
   }
   if (o.round > 0 || tags.some((t) => t.r > 0)) {
     out = out.map((c) => roundCorners(c, (p, turn) => {
