@@ -57,14 +57,14 @@ test('works without a connection once opened', async ({ page, context }) => {
   await context.setOffline(true); await ready(page, 'Handwritten'); await tab(page, 'Finish');
   expect((await get(page, 'Websites')).data.length).toBeGreaterThan(5000);
 });
-test('accessibility of every screen, light and dark', async ({ page }) => {
+for (const mode of ['light', 'dark'] as const) test(`accessibility of every screen, ${mode}`, async ({ page }) => {
   const check = async (where: string) => { await page.waitForTimeout(350); const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze(); expect(r.violations.map((v) => `${where}: ${v.id} ${v.nodes.slice(0, 3).map((n) => `${n.target} ${n.any[0]?.message ?? ''}`).join(' | ')}`)).toEqual([]); };
-  for (const mode of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: mode }); await page.goto('./'); await check(`${mode} home`); await ready(page, 'Clean', ['English', 'Hebrew']); await check(`${mode} letters`);
-    for (const t of ['Style', 'Try it', 'Paper', 'Finish']) { await tab(page, t); await check(`${mode} ${t}`); }
-    await tab(page, 'Letters'); await page.locator('.cell').first().click(); await expect(page.locator('.canvas .pt').first()).toBeVisible(); await check(`${mode} edit`);
-    void spots;
-  }
+  await page.emulateMedia({ colorScheme: mode }); await page.goto('./'); await check(`${mode} home`); await ready(page, 'Clean', ['English', 'Hebrew']); await check(`${mode} letters`);
+  for (const t of ['Style', 'Try it', 'Paper', 'Finish']) { await tab(page, t); await check(`${mode} ${t}`); }
+  await tab(page, 'Letters'); await page.locator('.cell').first().click(); await expect(page.locator('.canvas .pt').first()).toBeVisible(); await check(`${mode} edit`);
+  await page.getByRole('button', { name: 'Change the preview' }).click(); await check(`${mode} preview words`); await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Guide lines' }).click(); await page.getByRole('button', { name: 'Add an upright line' }).click(); await check(`${mode} guides`);
+  void spots;
 });
 test('phones keep the names of saved files, and changed names still open', async ({ page }) => {
   // Android adds ".ttf" to "My Font.otf" when the file is announced as a font, and ".json" to a backup announced as JSON.

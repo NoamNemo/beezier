@@ -2,8 +2,10 @@ import { create } from 'zustand';
 import { parseKey } from '../../core/edit';
 import type { Cap, Contour, Pt } from '../../core/model/types';
 
-export type Tool = 'select' | 'brush' | 'line' | 'shape' | 'figure' | 'knife' | 'hand';
+export type Tool = 'select' | 'brush' | 'line' | 'shape' | 'figure' | 'knife' | 'hand' | 'guides';
 export type Figure = 'ellipse' | 'rectangle' | 'dot';
+/** Size of the text preview in the corner. */
+export type PreviewSize = 'off' | 'small' | 'medium' | 'large';
 export interface View { x: number; y: number; k: number }
 export interface EditState {
   tool: Tool; figure: Figure;
@@ -15,14 +17,19 @@ export interface EditState {
   active: number | null;
   width: number; cap: Cap; steady: number; pressure: boolean;
   snap: boolean; ghost: string | null; solid: boolean;
+  /** Selected guide line: one of the user's own, or a height of the font. */
+  guide: string | null;
+  /** Whether the user's own guide lines show. */
+  own: boolean; preview: PreviewSize;
   view: View; auto: boolean;
 }
+const KEEP = ['cap', 'steady', 'pressure', 'snap', 'ghost', 'own', 'preview'] as const;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('beezier.editor') ?? '{}'); } catch { return {}; } })();
 export const useEdit = create<EditState>()(() => ({
-  tool: 'select', figure: 'ellipse', sel: [], shapes: [], active: null, width: 80, cap: 'round', steady: 40, pressure: false, snap: true, ghost: 'line', solid: false, view: { x: 300, y: 260, k: 0.5 }, auto: true, ...saved,
+  tool: 'select', figure: 'ellipse', sel: [], shapes: [], active: null, width: 80, cap: 'round', steady: 40, pressure: false, snap: true, ghost: 'line', solid: false, guide: null, own: true, preview: 'small', view: { x: 300, y: 260, k: 0.5 }, auto: true, ...saved,
 }));
 export const edit = useEdit.setState;
-useEdit.subscribe((s, o) => { if (s.cap !== o.cap || s.steady !== o.steady || s.pressure !== o.pressure || s.snap !== o.snap || s.ghost !== o.ghost) try { localStorage.setItem('beezier.editor', JSON.stringify({ cap: s.cap, steady: s.steady, pressure: s.pressure, snap: s.snap, ghost: s.ghost })); } catch { /* private mode */ } });
+useEdit.subscribe((s, o) => { if (KEEP.some((k) => s[k] !== o[k])) try { localStorage.setItem('beezier.editor', JSON.stringify(Object.fromEntries(KEEP.map((k) => [k, s[k]])))); } catch { /* private mode */ } });
 export const clear = () => edit({ sel: [], shapes: [], active: null });
 export const selectNode = (key: string) => edit({ sel: [key], shapes: [parseKey(key)[0]] });
 let board: Contour[] | null = null;

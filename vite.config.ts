@@ -17,12 +17,12 @@ export default defineConfig({
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   plugins: [woff2InBrowsers(), react(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['icon.svg', 'starters/*.json'],
+    includeAssets: ['bee.svg', 'bee-apple.png', 'starters/*.json'],
     workbox: { globPatterns: ['**/*.{js,css,html,wasm,json,svg,png,woff2,txt}'], maximumFileSizeToCacheInBytes: 6_000_000 },
     manifest: {
       name: 'Beezier font maker', short_name: 'Beezier', description: 'Draw, trace or write letters and turn them into a real font. Free, open source and offline.',
       theme_color: '#ffffff', background_color: '#ffffff', display: 'standalone', start_url: './', scope: './',
-      icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
+      icons: [{ src: 'bee-192.png', sizes: '192x192', type: 'image/png' }, { src: 'bee-512.png', sizes: '512x512', type: 'image/png' }, { src: 'bee-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
     },
   })],
 });

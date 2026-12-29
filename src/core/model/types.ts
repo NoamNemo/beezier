@@ -45,6 +45,16 @@ export interface Glyph {
   from?: string;
 }
 export interface Metrics { upm: number; asc: number; cap: number; xh: number; desc: number; /** Height of the Hebrew letters. */ heb: number }
+/** A guide line of the user's own, behind the letters and used for snapping. */
+export interface Guide {
+  id: string; name: string;
+  /** level: at a height. upright: at a place on the baseline. */
+  kind: 'level' | 'upright'; at: number;
+  /** Degrees that an upright line leans to the right. */
+  slant?: number;
+  /** The one letter that shows this line. Absent = every letter. */
+  only?: string;
+}
 export interface Style {
   weight: number; round: number; roundOuter: boolean; roundInner: boolean;
   keepHeight: boolean; spacing: number; autoKern: boolean; space: number;
@@ -67,6 +77,10 @@ export interface Project {
   kerning: Record<string, number>;
   /** Characters of custom template pages, by page number offset. */
   customPages: string[][];
+  /** The user's own guide lines. */
+  guides?: Guide[];
+  /** Words for the preview in the letter editor, one per line. Absent = automatic. */
+  preview?: string;
 }
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 export type Warning = 'weight-limited' | 'boolean-failed';

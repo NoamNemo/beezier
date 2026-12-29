@@ -1,58 +1,60 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { bend, ellipse, insertNode, keyOf, moveHandle, moveNodes, nearestSide, parseKey, rectangle, setNode } from '../../core/edit';
+import { bend, ellipse, insertNode, keyOf, moveHandle, moveNodes, nearestSide, parseKey, rectangle, setNode, toCorner } from '../../core/edit';
 import { isHebrew } from '../../core/charsets';
 import { contoursBounds, dist, flatten, transform } from '../../core/geometry/curve';
 import { fitFreehand, fitLoop } from '../../core/geometry/fit';
-import type { Component, Contour, Node, Pt } from '../../core/model/types';
-import { cancelDrag, oops, setGlyph, useApp } from '../../store/app';
+import { guideAt, guideDist, guidesOn, heightsOf, Hit, setGuide, snapPoint } from '../../core/guides';
+import type { Component, Contour, Guide, Node, Pt } from '../../core/model/types';
+import { cancelDrag, change, oops, setGlyph, useApp } from '../../store/app';
 import { engine, useOutline } from '../../store/engine';
 import { useSize } from '../common';
-import { Frame, GRIP, gripsOf, linesFor, Scene, selectionBox, toFont, toScreen } from './Scene';
+import { Frame, GRIP, gripPlaces, gripsOf, heightLines, Scene, selectionBox, toFont, toScreen } from './Scene';
 import { clear, edit, EditState, selectNode, useEdit, View } from './state';
 
 type Drag = { key: string; start: Pt; moved: boolean; tap?: () => void } & (
   | { kind: 'nodes'; keys: string[]; orig: Contour[] } | { kind: 'handle'; c: number; n: number; which: 'in' | 'out'; orig: Contour[] } | { kind: 'width' | 'round'; c: number; n: number; orig: Contour[] }
   | { kind: 'bend'; c: number; seg: number; t: number; orig: Contour[] } | { kind: 'shapes'; ids: number[]; orig: Contour[] } | { kind: 'scale'; hx: number; hy: number; ids: number[]; orig: Contour[] } | { kind: 'turn'; ids: number[]; orig: Contour[] }
-  | { kind: 'curve'; c: number; n: number; orig: Contour[] } | { kind: 'mark'; orig: Component[] } | { kind: 'brush'; pts: (Pt & { p: number })[] } | { kind: 'marquee' | 'figure' | 'knife' } | { kind: 'pan'; view: View });
+  | { kind: 'curve'; c: number; n: number; orig: Contour[] } | { kind: 'mark'; orig: Component[] } | { kind: 'guide'; line: Guide; off: number } | { kind: 'brush'; pts: (Pt & { p: number })[] } | { kind: 'marquee' | 'figure' | 'knife' } | { kind: 'pan'; view: View });
 type Draft = { kind: 'brush'; pts: Pt[] } | { kind: 'marquee' | 'figure' | 'knife'; a: Pt; b: Pt } | null;
 let counter = 0;
 
 export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line: boolean; w: number } | null }) {
-  const box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), s = useEdit(), glyph = useApp((x) => x.project!.glyphs[char]), metrics = useApp((x) => x.project!.metrics), out = useOutline(char);
-  const [draft, setDraft] = useState<Draft>(null), [snapped, setSnapped] = useState<{ x?: number; y?: number } | null>(null), [loupe, setLoupe] = useState<Pt | null>(null);
-  const drag = useRef<Drag | null>(null), fingers = useRef(new Map<number, Pt>()), pinch = useRef<{ view: View; a: Pt; b: Pt } | null>(null), space = useRef(false), hebrew = isHebrew(char);
+  const box = useRef<HTMLDivElement>(null), [size, setSize] = useState({ w: 0, h: 0 }), s = useEdit(), glyph = useApp((x) => x.project!.glyphs[char]), metrics = useApp((x) => x.project!.metrics), all = useApp((x) => x.project!.guides), out = useOutline(char);
+  const [draft, setDraft] = useState<Draft>(null), [snapped, setSnapped] = useState<Hit | null>(null), [loupe, setLoupe] = useState<Pt | null>(null);
+  const drag = useRef<Drag | null>(null), fingers = useRef(new Map<number, Pt>()), pinch = useRef<{ view: View; a: Pt; b: Pt } | null>(null), space = useRef(false), hebrew = isHebrew(char), [rest, setRest] = useState(0);
+  const guides = useMemo(() => (s.own ? guidesOn({ guides: all }, char) : []), [all, char, s.own]);
   useSize(box, useCallback((w: number, h: number) => setSize({ w, h }), []));
-  const f: Frame = useMemo(() => ({ v: s.view, w: size.w, h: size.h }), [s.view, size]), now = useRef({ f, s, glyph });
-  now.current = { f, s, glyph };
+  const f: Frame = useMemo(() => ({ v: s.view, w: size.w, h: size.h }), [s.view, size]), now = useRef({ f, s, glyph, guides, out });
+  now.current = { f, s, glyph, guides, out };
 
   // Fit once per letter, screen size or press of the button. The view never moves by itself while someone is drawing.
   const adv = out?.advance ?? 600, ox = out?.contours.length ? out.originX : 0, fitted = useRef(''), known = !!out || (!glyph.contours.length && !glyph.components);
   if (!s.auto) fitted.current = '';
   useEffect(() => {
     const key = `${char} ${size.w} ${size.h} ${metrics.asc} ${metrics.desc}`;
-    if (!s.auto || !size.w || !size.h || !known || fitted.current === key) return;
+    if (!s.auto || !size.w || !size.h || !known || fitted.current === key || drag.current?.kind === 'guide') return;
     fitted.current = key;
     const top = Math.max(metrics.asc, metrics.cap) + 70, low = metrics.desc - 50, k = Math.min(size.h / (top - low), size.w / Math.max(560, adv + 180));
     edit({ view: { x: ox + adv / 2, y: (top + low) / 2, k } });
-  }, [s.auto, size, metrics, adv, ox, known, char]);
+  }, [s.auto, size, metrics, adv, ox, known, char, rest]);
 
   const put = (cs: Contour[], key: string) => setGlyph(char, (g) => ({ ...g, contours: cs }), key);
   const at = (e: { clientX: number; clientY: number }): Pt => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 
   /** Pulls a point onto guide lines and level with other points. */
   const snap = (p: Pt, skip: Set<string>, half: number, butt: boolean): Pt => {
-    const { f, s, glyph } = now.current;
+    const { f, s, glyph, guides } = now.current;
     if (!s.snap) { setSnapped(null); return p; }
-    const near = 7 / f.v.k, q = { ...p }, hit: { x?: number; y?: number } = {};
-    let by = near, bx = near;
-    for (const [, y] of linesFor(metrics, hebrew)) for (const t of half ? [y > 0 ? y - half : y + half, ...(butt ? [y] : [])] : [y]) if (Math.abs(p.y - t) < by) { by = Math.abs(p.y - t); q.y = t; hit.y = y; }
-    glyph.contours.forEach((c, i) => c.nodes.forEach((n, j) => {
-      if (skip.has(keyOf(i, j))) return;
-      if (Math.abs(p.x - n.x) < bx) { bx = Math.abs(p.x - n.x); q.x = n.x; hit.x = n.x; }
-      if (Math.abs(p.y - n.y) < by) { by = Math.abs(p.y - n.y); q.y = n.y; hit.y = n.y; }
-    }));
-    setSnapped(hit.x !== undefined || hit.y !== undefined ? hit : null);
-    return q;
+    const r = snapPoint(p, { near: 7 / f.v.k, half, butt, heights: heightsOf(metrics, hebrew), guides, points: glyph.contours.flatMap((c, i) => c.nodes.filter((_, j) => !skip.has(keyOf(i, j)))) });
+    setSnapped(r.hit);
+    return r.p;
+  };
+  /** The guide line under a finger. The baseline stays where it is. */
+  const guideHit = (p: Pt, touch: boolean): Guide | null => {
+    const { f, s, guides } = now.current, q = toFont(f, p), reach = touch ? 24 : 11, lines = [...guides, ...heightLines(metrics, hebrew)], grips = gripPlaces(f, lines);
+    // A grip wins over a line that only passes by, and so does the line that is already selected.
+    const spots = lines.map((g) => ({ g, d: Math.min(guideDist(g, q) * f.v.k, dist(p, grips.get(g.id)!) - 12) - (g.id === s.guide ? 5 : 0) })).filter((x) => x.d < reach);
+    return spots.sort((a, b) => a.d - b.d)[0]?.g ?? null;
   };
   /** The grip, handle, point or side under a finger. Fingers get a wider reach than a mouse. */
   const hit = (p: Pt, touch: boolean) => {
@@ -109,13 +111,19 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
     if (fingers.current.size > 2 || pinch.current) return;
     const { f, s, glyph } = now.current, base = { key: `drag${++counter}`, start: p, moved: false }, orig = glyph.contours, q = toFont(f, p);
     if (s.tool === 'hand' || space.current || e.button === 1) { drag.current = { ...base, kind: 'pan', view: s.view }; return; }
+    if (s.tool === 'guides') {
+      const line = guideHit(p, touch);
+      edit({ guide: line?.id ?? null });
+      drag.current = line ? { ...base, kind: 'guide', line, off: line.at - guideAt(line, q) } : { ...base, kind: 'pan', view: s.view };
+      return;
+    }
     if (glyph.components) { drag.current = { ...base, kind: 'mark', orig: glyph.components }; return; }
     if (s.tool === 'brush') { drag.current = { ...base, kind: 'brush', pts: [{ ...q, p: e.pressure }] }; setDraft({ kind: 'brush', pts: [q] }); return; }
     if (s.tool === 'figure' || s.tool === 'knife') { drag.current = { ...base, kind: s.tool }; return; }
     const h = hit(p, touch);
     if (h && (h.kind === 'width' || h.kind === 'round')) { drag.current = { ...base, kind: h.kind, c: h.c, n: h.n, orig }; return; }
     if (h?.kind === 'handle') { drag.current = { ...base, kind: 'handle', c: h.c, n: h.n, which: h.which!, orig }; return; }
-    if (s.tool === 'line' || s.tool === 'shape') { penDown(base, p, q, h?.kind === 'node' ? h : null, orig); return; }
+    if (s.tool === 'line' || s.tool === 'shape') { penDown(base, e.altKey, q, h?.kind === 'node' ? h : null, orig); return; }
     const b = boxHandle(p, touch);
     if (b) { drag.current = b.kind === 'turn' ? { ...base, kind: 'turn', ids: s.shapes, orig } : { ...base, kind: 'scale', hx: b.hx, hy: b.hy, ids: s.shapes, orig }; return; }
     if (h?.kind === 'node') {
@@ -144,13 +152,16 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
   const twice = (p: Pt, run: () => void) => { const l = lastTap.current, t = performance.now(); if (t - l.t < 380 && dist(l.p, p) < 24) { run(); lastTap.current = { t: 0, p }; } else lastTap.current = { t, p }; };
   const addPoint = (c: number, seg: number, t: number) => { const cs = now.current.glyph.contours; put(cs.map((k, i) => (i === c ? insertNode(k, seg, t) : k)), `add${++counter}`); selectNode(keyOf(c, seg + 1)); };
 
-  const penDown = (base: { key: string; start: Pt; moved: boolean }, _p: Pt, q: Pt, node: { c: number; n: number } | null, orig: Contour[]) => {
+  const penDown = (base: { key: string; start: Pt; moved: boolean }, alt: boolean, q: Pt, node: { c: number; n: number } | null, orig: Contour[]) => {
     const { s } = now.current, line = s.tool === 'line', act = s.active !== null && orig[s.active] && !orig[s.active].closed ? s.active : null, k = act !== null ? orig[act] : null;
     if (node) {
       const c = orig[node.c], last = c.nodes.length - 1, end = !c.closed && (node.n === 0 || node.n === last), mine = node.c === act;
+      // As in other drawing programs, Alt pulls a new curve out of the last point and leaves the one before it alone.
+      if (alt && mine && node.n === last) { drag.current = { ...base, kind: 'handle', c: node.c, n: last, which: 'out', orig }; return; }
       let tap = () => selectNode(keyOf(node.c, node.n));
-      // First point again: close. Last point again: done. End of another line: carry on from there.
+      // First point again: close. Last point again: break the curve there, or done. End of another line: carry on from there.
       if (mine && node.n === 0 && c.nodes.length > 1) tap = () => { put(orig.map((x, i) => (i === act ? { ...x, closed: true } : x)), base.key); edit({ active: null, shapes: [node.c], sel: [] }); };
+      else if (mine && node.n === last && c.nodes[last].out) tap = () => { put(toCorner(orig, node.c, last, true), base.key); selectNode(keyOf(node.c, last)); };
       else if (mine && node.n === last) tap = () => finishPen(char);
       else if (end && !!c.stroke === line && act === null) tap = () => { if (node.n === 0 && last) put(orig.map((x, i) => (i === node.c ? { ...x, nodes: [...x.nodes].reverse().map((n) => ({ ...n, in: n.out, out: n.in })) } : x)), base.key); selectNode(keyOf(node.c, last)); edit({ active: node.c }); };
       drag.current = { ...base, kind: 'nodes', keys: [keyOf(node.c, node.n)], orig, tap };
@@ -204,6 +215,13 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
         const t = snap({ x: o.x + w.x, y: o.y + w.y }, new Set(d.keys), k.stroke ? (o.w ?? k.stroke.width) / 2 : 0, k.stroke?.cap === 'butt');
         put(moveNodes(d.orig, d.keys, { x: Math.round(t.x) - o.x, y: Math.round(t.y) - o.y }), d.key); break;
       }
+      case 'guide': {
+        const { out, s, guides } = now.current, level = d.line.kind === 'level', near = 6 / f.v.k, to = guideAt(d.line, q) + d.off;
+        // Lines meet the edges of the ink and each other.
+        const spots = !s.snap || e.altKey ? [] : [...(out?.contours ?? []).flatMap((k) => k.nodes.map((n) => guideAt(d.line, { x: n.x + out!.originX, y: n.y }))), ...(level ? heightsOf(metrics, hebrew).filter((h) => h.key !== d.line.id).map((h) => h.y) : []), ...guides.filter((g) => g.id !== d.line.id && g.kind === d.line.kind).map((g) => g.at)];
+        const best = spots.reduce((m, x) => (Math.abs(x - to) < Math.abs(m - to) ? x : m), Infinity), at = Math.abs(best - to) < near ? best : to;
+        change((p) => setGuide(p, d.line.id, { at }), d.key); break;
+      }
       case 'handle': put(moveHandle(d.orig, d.c, d.n, d.which, { x: Math.round(q.x), y: Math.round(q.y) }, e.altKey), d.key); break;
       case 'width': case 'round': {
         const k = d.orig[d.c], g = gripsOf(f, k, d.n), c = toScreen(f, k.nodes[d.n]), r = { x: p.x - c.x, y: p.y - c.y };
@@ -213,7 +231,11 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
       }
       case 'bend': put(d.orig.map((k, i) => (i === d.c ? bend(k, d.seg, d.t, v) : k)), d.key); break;
       case 'shapes': put(d.orig.map((k, i) => (d.ids.includes(i) ? transform([k], 1, 0, 0, 1, Math.round(v.x), Math.round(v.y))[0] : k)), d.key); break;
-      case 'curve': put(setNode(d.orig, d.c, d.n, (n) => ({ ...n, smooth: true, out: { x: Math.round(q.x), y: Math.round(q.y) }, ...(d.n ? { in: { x: 2 * n.x - Math.round(q.x), y: 2 * n.y - Math.round(q.y) } } : {}) })), d.key); break;
+      case 'curve': {
+        // Alt breaks the curve while it is being pulled: what came before stays as it is.
+        const out = { x: Math.round(q.x), y: Math.round(q.y) }, before = now.current.glyph.contours[d.c]?.nodes[d.n]?.in;
+        put(setNode(d.orig, d.c, d.n, (n) => (e.altKey ? { ...n, out, ...(before ? { in: before } : {}) } : { ...n, smooth: true, out, ...(d.n ? { in: { x: 2 * n.x - out.x, y: 2 * n.y - out.y } } : {}) })), d.key); break;
+      }
       case 'mark': put2(d.orig.map((k, i) => (i === 0 ? k : { ...k, dx: Math.round(k.dx + v.x), dy: Math.round(k.dy + v.y) })), d.key); break;
       case 'scale': case 'turn': {
         const b = contoursBounds(d.ids.map((i) => d.orig[i]));
@@ -247,6 +269,7 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
     drag.current = null; setDraft(null); setLoupe(null); setSnapped(null);
     if (!d || !p || e.type === 'pointercancel') return;
     const { f, s, glyph } = now.current, a = toFont(f, d.start), q = toFont(f, p), key = `done${++counter}`;
+    if (d.kind === 'guide') { setRest((n) => n + 1); return; }
     if (d.kind === 'brush') return finishBrush(d.pts, s, f, key);
     if (d.kind === 'figure') {
       const r = s.figure === 'dot' ? s.width * 0.62 : 120, b = d.moved ? (w?.kind === 'figure' ? w.b : q) : null, from = b ? a : { x: a.x - r, y: a.y - r }, to = b ?? { x: a.x + r, y: a.y + r };
@@ -279,7 +302,7 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
   const settle = (c: Contour): Contour => {
     const b = contoursBounds([c]);
     if (!b || !now.current.s.snap) return c;
-    const ys = linesFor(metrics, hebrew).map((l) => l[1]), pull = (y: number) => { const t = ys.reduce((m, l) => (Math.abs(l - y) < Math.abs(m - y) ? l : m), 1e9); return Math.abs(t - y) < 26 ? t : y; };
+    const ys = [...heightsOf(metrics, hebrew).map((l) => l.y), ...now.current.guides.filter((g) => g.kind === 'level').map((g) => g.at)], pull = (y: number) => { const t = ys.reduce((m, l) => (Math.abs(l - y) < Math.abs(m - y) ? l : m), 1e9); return Math.abs(t - y) < 26 ? t : y; };
     const y0 = pull(b.y0), y1 = pull(b.y1), h = b.y1 - b.y0, w = c.stroke?.width ?? 0;
     if (h - w < 40) { const dy = y0 !== b.y0 ? y0 - b.y0 : y1 - b.y1; return transform([c], 1, 0, 0, 1, 0, dy)[0]; }
     const k = (y1 - y0 - w) / (h - w);
@@ -300,7 +323,7 @@ export function Canvas({ char, ghost }: { char: string; ghost: { d: string; line
   }, []);
 
   const b = s.tool === 'select' && !s.solid && !s.sel.length && s.shapes.length && !glyph.components ? selectionBox(f, s.shapes.flatMap((i) => glyph.contours[i] ?? [])) : null;
-  const props = { glyph, out, metrics, hebrew, ghost, s, snapped };
+  const props = { glyph, out, metrics, hebrew, guides, ghost, s, snapped };
   return (
     <div ref={box} className={`canvas tool-${s.tool}`} data-testid="canvas" role="application" aria-label={`Drawing area for ${char}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}>
       <svg width={size.w} height={size.h}>

@@ -39,7 +39,9 @@ Your fonts are stored in this browser, on this device. Download a backup from *F
 
 - **Separate alphabets.** English, European languages (é, ñ, ü, ß and many more) and Hebrew, each with its own printable pages. Use one or combine them, and change your mind later: drawings of an alphabet you switch off are kept. Any other single character can be added by hand.
 - **Ready-made starting points.** Six complete alphabets made from open source fonts, or your own OTF, TTF or WOFF2 file.
-- **Drawing.** Brush, line, pen, shapes and knife, with snapping, a magnifier for fingers, pinch zoom and undo.
+- **Drawing.** Brush, line, pen, shapes and knife, with snapping, a magnifier for fingers, pinch zoom and undo. Every point can be straight, a curve, or a corner where a curve ends and a new side begins.
+- **Guide lines.** Move the heights of the font and add level, upright or slanted lines of your own. Points snap to them in every letter, so all letters match.
+- **Preview in your own words.** While you draw a letter, the corner of the screen shows it in a word you choose.
 - **Thickness and roundness anywhere.** Every point of a line has its own thickness, and every corner its own roundness. Font-wide sliders change all letters at once and never destroy the drawing.
 - **Tracing.** Photos of letters become clean curves with [Potrace](https://potrace.sourceforge.net/), on your device. No AI service is involved.
 - **Paper template.** Tilted pages, shadows and scans are handled, and plain paper without the template works too.
@@ -81,7 +83,7 @@ The first `npm run e2e` on a new computer needs `npx playwright install chromium
 | `src/workers` | The same work, away from the main thread |
 | `src/store` | Undo, saving, app state |
 | `src/ui` | Screens and the letter editor |
-| `scripts` | Builds the ready-made alphabets and the licence list, and checks fonts |
+| `scripts` | Builds the ready-made alphabets, the app icons and the licence list, and checks fonts |
 
 A letter keeps the points as drawn. What you see and export is always computed from them: merge overlaps, then thickness, then roundness. Alphabets are defined in `src/core/charsets/index.ts`, and their printable pages in `src/core/template/layout.ts`.
 

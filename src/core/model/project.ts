@@ -1,6 +1,7 @@
 import { ALL_SETS, ALPHABETS, alphabets, charsOf, decompose, DEFAULT_SETS, SetId, setsIn } from '../charsets';
 import { StarterFile, starterGlyph } from './starters';
 import { transform } from '../geometry/curve';
+import { readGuides } from '../guides';
 import { BASE_SPACING } from './metrics';
 import type { Cap, Glyph, Metrics, Project, Source, Style } from './types';
 
@@ -99,6 +100,7 @@ export function parseProject(json: string): Project {
     sources: Object.fromEntries(Object.entries<any>(o.sources ?? {}).filter(([, s]) => typeof s?.name === 'string' && typeof s.copyright === 'string').map(([k, s]) => [k, { name: s.name, copyright: s.copyright, ...(typeof s.license === 'string' ? { license: s.license } : {}) }])),
     kerning: Object.fromEntries(Object.entries<any>(o.kerning ?? {}).filter(([k, v]) => [...k].length === 2 && Number.isFinite(v))),
     customPages: Array.isArray(o.customPages) ? o.customPages.filter(Array.isArray) : [],
+    ...(Array.isArray(o.guides) ? { guides: readGuides(o.guides) } : {}), ...(typeof o.preview === 'string' && o.preview.trim() ? { preview: o.preview.slice(0, 2000) } : {}),
   };
   // Also puts back characters that a damaged file has lost.
   return sets.length ? withSets(p, sets) : upgrade(p);

@@ -27,16 +27,34 @@ const around = (k: Contour, n: number): [Node | null, Node | null] => {
   const N = k.nodes.length;
   return [n > 0 || k.closed ? k.nodes[(n - 1 + N) % N] : null, n < N - 1 || k.closed ? k.nodes[(n + 1) % N] : null];
 };
-export function toSmooth(cs: Contour[], c: number, n: number): Contour[] {
+/** The curve runs through the point. `drawing`: this is the last point of a line in the making, so the next side curves on as well. */
+export function toSmooth(cs: Contour[], c: number, n: number, drawing = false): Contour[] {
   return put(cs, c, (k) => {
-    const q = k.nodes[n], [a, b] = around(k, n), u = unit(a && b ? (q.in && q.out ? sub(q.out, q.in) : sub(b, a)) : b ? sub(b, q) : a ? sub(q, a) : { x: 1, y: 0 });
+    // A point that curves on one side only keeps that curve; the other side follows it.
+    const q = k.nodes[n], [a, b] = around(k, n), u = unit(q.in && q.out ? sub(q.out, q.in) : q.in ? sub(q, q.in) : q.out ? sub(q.out, q) : a && b ? sub(b, a) : b ? sub(b, q) : a ? sub(q, a) : { x: 1, y: 0 });
     const m: Node = { ...without(q, 'r'), smooth: true };
     if (a) m.in = add(q, mul(u, -(q.in ? dist(q, q.in) : dist(q, a) / 3)));
     if (b) m.out = add(q, mul(u, q.out ? dist(q, q.out) : dist(q, b) / 3));
+    else if (drawing && m.in) m.out = add(q, mul(u, dist(q, m.in)));
     return { ...k, nodes: k.nodes.map((x, i) => (i === n ? m : x)) };
   });
 }
-export const toCorner = (cs: Contour[], c: number, n: number) => setNode(cs, c, n, (q) => without(q, 'in', 'out', 'smooth'));
+/** Straight on both sides. */
+export const toStraight = (cs: Contour[], c: number, n: number) => setNode(cs, c, n, (q) => without(q, 'in', 'out', 'smooth'));
+/** Breaks the curve at the point and keeps its shape: each handle now moves by itself. `drawing`: the curve ends here and the next side starts anew. */
+export function toCorner(cs: Contour[], c: number, n: number, drawing = false): Contour[] {
+  return put(cs, c, (k) => {
+    const q = k.nodes[n], [a, b] = around(k, n), m = drawing ? without(q, 'smooth', 'out') : without(q, 'smooth');
+    if (!m.in && !m.out && !drawing) { if (a) m.in = lerp(q, a.out ?? a, 1 / 3); if (b) m.out = lerp(q, b.in ?? b, 1 / 3); }
+    return { ...k, nodes: k.nodes.map((x, i) => (i === n ? m : x)) };
+  });
+}
+/** Makes one side of a corner straight, or gives it a handle to curve with. */
+export const setSide = (cs: Contour[], c: number, n: number, which: 'in' | 'out', curved: boolean) => put(cs, c, (k) => {
+  const q = k.nodes[n], [a, b] = around(k, n), to = which === 'in' ? a && (a.out ?? a) : b && (b.in ?? b), m = without(q, 'smooth', which);
+  if (curved && to) m[which] = q[which] ?? lerp(q, to, 1 / 3);
+  return { ...k, nodes: k.nodes.map((x, i) => (i === n ? m : x)) };
+});
 /** Adds a point on a side without changing the shape. */
 export function insertNode(k: Contour, seg: number, t: number): Contour {
   const segs = segments(k), s = segs[seg], [l, r] = split(s, t), line = isLine(s), nodes = k.nodes.map((n) => ({ ...n })), a = nodes[seg], b = nodes[(seg + 1) % nodes.length];

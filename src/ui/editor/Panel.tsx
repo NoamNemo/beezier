@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { describe, SIMILAR } from '../../core/charsets';
-import { cornerAxis, insertNode, keyOf, parseKey, removeNodes, setNode, toCorner, toSmooth } from '../../core/edit';
+import { describe, isHebrew, SIMILAR } from '../../core/charsets';
+import { cornerAxis, insertNode, keyOf, parseKey, removeNodes, setNode, setSide, toCorner, toSmooth, toStraight } from '../../core/edit';
 import { contoursBounds, flatten, transform } from '../../core/geometry/curve';
 import { simplify } from '../../core/geometry/fit';
+import { addGuide, guidesOn, heightsOf, rangeOf, REACH, removeGuide, setGuide, SLANT } from '../../core/guides';
 import { addStarter, isDrawn } from '../../core/model/project';
-import type { Cap, Contour, Node } from '../../core/model/types';
+import type { Cap, Contour, Guide, Node } from '../../core/model/types';
 import { alignToLines } from '../../core/trace/align';
 import looks from '../../assets/starters.json';
 import { change, go, loadStarter, oops, setGlyph, toast, useApp } from '../../store/app';
 import { engine } from '../../store/engine';
-import { Button, Segmented, Sheet, Slider, Switch } from '../common';
+import { Button, IconButton, Segmented, Sheet, Slider, Stepper, Switch } from '../common';
 import { LookArt } from '../Home';
+import { Icon } from '../icons';
 import { Sides } from '../TryScreen';
 import { finishPen } from './Canvas';
 import { clear, clipboard, edit, selectNode, useEdit } from './state';
@@ -44,8 +46,10 @@ export function copy(char: string) { const { shapes } = useEdit.getState(), cs =
 
 export function Panel({ char, onTrace }: { char: string; onTrace: () => void }) {
   const s = useEdit(), g = useApp((x) => x.project!.glyphs[char]);
+  if (s.tool === 'guides') return <GuidePanel char={char} />;
   if (g.components) return <Accent char={char} />;
-  if (s.active !== null && g.contours[s.active] && s.sel.length === 1) return <><div className="row nowrap"><p className="hint grow">Tap to add points, drag for curves. Tap the first point to close.</p><Button kind="main" icon="check" onClick={() => finishPen(char)}>Done</Button></div><PointPanel char={char} sel={s.sel} /></>;
+  const line = s.active !== null ? g.contours[s.active] : undefined;
+  if (line && s.sel.length === 1) return <><div className="row nowrap"><p className="hint grow">{line.nodes.length > 1 && line.nodes[line.nodes.length - 1].out ? 'The next side curves on from here. For a sharp turn, choose Corner or tap the point again.' : 'Tap to add points, drag for curves. Tap the first point to close.'}</p><Button kind="main" icon="check" onClick={() => finishPen(char)}>Done</Button></div><PointPanel char={char} sel={s.sel} /></>;
   if (s.sel.length) return <PointPanel char={char} sel={s.sel} />;
   if (s.shapes.some((i) => g.contours[i])) return <ShapePanel char={char} ids={s.shapes.filter((i) => g.contours[i])} />;
   if (s.tool === 'brush' || s.tool === 'line') return <><Slider compact label="Thickness" value={s.width} min={10} max={260} onChange={(width) => edit({ width })} /><Segmented label="Line ends" value={s.cap} onChange={(cap) => edit({ cap })} options={CAPS} />{s.tool === 'brush' ? <><Slider compact label="Steady hand" value={s.steady} min={0} max={100} onChange={(steady) => edit({ steady })} ends={['Follow every move', 'Smooth it out']} /><Switch label="Pen pressure" hint="Press harder for a thicker line, with a stylus" value={s.pressure} onChange={(pressure) => edit({ pressure })} /></> : <p className="hint">Tap to place points, drag for curves. Then pull the red bar to set the thickness at each point.</p>}</>;
@@ -57,17 +61,43 @@ export function Panel({ char, onTrace }: { char: string; onTrace: () => void }) 
 function PointPanel({ char, sel }: { char: string; sel: string[] }) {
   const cs = useApp((x) => x.project!.glyphs[char].contours), pts = sel.map(parseKey).filter(([c, i]) => cs[c]?.nodes[i]);
   if (!pts.length) return null;
-  const [c, i] = pts[0], k = cs[c], q = k.nodes[i], line = pts.every(([a]) => cs[a].stroke), end = !k.closed && (i === 0 || i === k.nodes.length - 1), corner = pts.some(([a, b]) => (cornerAxis(cs[a], b)?.turn ?? 0) > 0.2) || (!!k.stroke && end), smooth = pts.every(([a, b]) => cs[a].nodes[b].smooth);
+  const [c, i] = pts[0], k = cs[c], q = k.nodes[i], line = pts.every(([a]) => cs[a].stroke), end = !k.closed && (i === 0 || i === k.nodes.length - 1), corner = pts.some(([a, b]) => (cornerAxis(cs[a], b)?.turn ?? 0) > 0.2) || (!!k.stroke && end), ns = pts.map(([a, b]) => cs[a].nodes[b]);
+  // The end of a line that is still being drawn: the choice decides how the line goes on.
+  const drawing = useEdit((x) => x.active) === c && end && i > 0, bent = (m: Node) => !!(m.in || m.out), kind = ns.every((m) => !bent(m)) ? 'straight' : ns.every((m) => m.smooth) || (end && !drawing) ? 'curve' : ns.every((m) => bent(m) && !m.smooth) ? 'corner' : null;
   const each = (f: (n: Node) => Node, key: string) => setContours(char, (x) => pts.reduce((m, [a, b]) => setNode(m, a, b, f), x), key), id = sel.join();
   return <>
-    <h2>{pts.length > 1 ? `${pts.length} points` : end ? 'End of the line' : 'Point'}</h2>
+    {!drawing && k.nodes.length > 1 && <h2>{pts.length > 1 ? `${pts.length} points` : end ? 'End of the line' : 'Point'}</h2>}
+    {k.nodes.length > 1 && <Segmented tall label="Kind of point" value={kind} onChange={(v) => setContours(char, (x) => pts.reduce((m, [a, b]) => (v === 'curve' ? toSmooth(m, a, b, drawing) : v === 'corner' ? toCorner(m, a, b, drawing) : toStraight(m, a, b)), x))} options={[{ value: 'straight', label: 'Straight', icon: 'straight' }, ...(end && !drawing ? [] : [{ value: 'corner' as const, label: 'Corner', icon: 'cusp' }]), { value: 'curve', label: 'Curve', icon: 'smooth' }]} />}
+    {kind === 'corner' && !drawing && pts.length === 1 && <div className="row" role="group" aria-label="Sides of this corner">{([['in', 'Curve before'], ['out', 'Curve after']] as const).map(([w, name]) => <button key={w} type="button" className={`chip ${q[w] ? 'on' : ''}`} aria-pressed={!!q[w]} onClick={() => setContours(char, (x) => setSide(x, c, i, w, !q[w]))}>{name}</button>)}</div>}
     {line && <Slider compact label="Thickness here" value={Math.round(q.w ?? k.stroke!.width)} min={6} max={320} onChange={(w) => each((m) => ({ ...m, w }), `w${id}`)} onReset={pts.some(([a, b]) => cs[a].nodes[b].w !== undefined) ? () => each(({ w: _, ...m }) => m, act()) : undefined} />}
     {corner && <Slider compact label={end ? 'Roundness of this end' : 'Roundness of this corner'} value={Math.round(q.r ?? (end && k.stroke!.cap === 'round' ? (q.w ?? k.stroke!.width) / 2 : 0))} min={0} max={260} onChange={(r) => each((m) => ({ ...m, r }), `r${id}`)} onReset={pts.some(([a, b]) => cs[a].nodes[b].r !== undefined) ? () => each(({ r: _, ...m }) => m, act()) : undefined} />}
     <div className="row">
-      <Segmented label="Kind of point" value={smooth ? 'curve' : 'corner'} onChange={(v) => setContours(char, (x) => pts.reduce((m, [a, b]) => (v === 'curve' ? toSmooth(m, a, b) : toCorner(m, a, b)), x))} options={[{ value: 'corner', label: 'Corner', icon: 'corner' }, { value: 'curve', label: 'Curve', icon: 'curve' }]} />
       {pts.length === 1 && !end && <Button icon="plus" onClick={() => { setContours(char, (x) => x.map((m, a) => (a === c ? insertNode(m, i, 0.5) : m))); selectNode(keyOf(c, i + 1)); }}>Point</Button>}
       <Button kind="danger" icon="trash" onClick={() => removeSelected(char)}>Delete</Button>
     </div>
+  </>;
+}
+/** The guide lines of the font. They are moved here or straight on the drawing area. */
+function GuidePanel({ char }: { char: string }) {
+  const p = useApp((x) => x.project!), s = useEdit(), hebrew = isHebrew(char), heights = heightsOf(p.metrics, hebrew).filter((h) => h.key), mine = guidesOn(p, char), g = mine.find((x) => x.id === s.guide), h = heights.find((x) => x.key === s.guide), many = (p.guides ?? []).length;
+  const done = () => edit({ tool: p.glyphs[char].contours.length || p.glyphs[char].components ? 'select' : 'brush', guide: null });
+  const add = (kind: Guide['kind']) => {
+    const r = addGuide(useApp.getState().project!, kind, kind === 'level' ? (hebrew ? p.metrics.heb : p.metrics.xh) / 2 : s.view.x, kind === 'level' ? heights.map((x) => x.y) : []);
+    change(() => r.p, act()); edit({ guide: r.id, own: true });
+  };
+  const set = (to: Partial<Omit<Guide, 'id' | 'kind'>>, what: string) => change((x) => setGuide(x, s.guide!, to), `guide${s.guide}${what}`);
+  return <>
+    <div className="guidehead"><h2>Guides</h2><Button icon="plus" aria-label="Add a level line" onClick={() => add('level')}>Level</Button><Button icon="plus" aria-label="Add an upright line" onClick={() => add('upright')}>Upright</Button><IconButton icon="check" label="Done" className="doneb" onClick={done} /></div>
+    <div className="chips" role="group" aria-label="Choose a line">{(s.own ? mine : []).map((x) => <button key={x.id} type="button" className={`chip own ${x.id === s.guide ? 'on' : ''}`} aria-pressed={x.id === s.guide} onClick={() => edit({ guide: x.id })}>{x.name || 'No name'}</button>)}{heights.map((x) => <button key={x.key} type="button" className={`chip ${x.key === s.guide ? 'on' : ''}`} aria-pressed={x.key === s.guide} onClick={() => edit({ guide: x.key! })}>{x.name}</button>)}</div>
+    {g && <>
+      <Stepper label={g.kind === 'level' ? 'Height' : 'Place'} value={g.at} min={REACH[0]} max={REACH[1]} onChange={(at) => set({ at }, 'at')} />
+      {g.kind === 'upright' && <Slider compact label="Slant" value={g.slant ?? 0} min={-SLANT} max={SLANT} onChange={(slant) => set({ slant }, 'slant')} reset={0} format={(v) => `${v}°`} />}
+      <div className="row nowrap"><input className="input grow" aria-label="Name of this line" placeholder="Name, such as crossbar" value={g.name} maxLength={60} onChange={(e) => set({ name: e.target.value }, 'name')} /><Button kind="danger" icon="trash" onClick={() => { change((x) => removeGuide(x, g.id), act()); edit({ guide: null }); }}>Delete</Button></div>
+      <Segmented label="Show this line on" value={g.only ? 'one' : 'all'} onChange={(v) => set({ only: v === 'one' ? char : undefined }, 'only')} options={[{ value: 'all', label: 'Every letter' }, { value: 'one', label: `Only ${char}` }]} />
+    </>}
+    {h && <><Stepper label="Height" value={h.y} min={rangeOf(p.metrics, h.key!)[0]} max={rangeOf(p.metrics, h.key!)[1]} onChange={(at) => set({ at }, 'at')} /><p className="hint">This height counts for the whole font. Letters you already have stay as they are: open one and choose <Icon name="lines" size={16} /> Fit to lines to move it.</p></>}
+    {!g && !h && <p className="hint">Drag a line to move it. Points snap to your own lines in every letter, so stems, bars and curves end up in the same place.</p>}
+    {!!many && <Switch label="Show my lines" value={s.own} onChange={(own) => edit({ own, guide: null })} />}
   </>;
 }
 function ShapePanel({ char, ids }: { char: string; ids: number[] }) {

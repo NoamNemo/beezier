@@ -1,4 +1,4 @@
-import { ButtonHTMLAttributes, CSSProperties, ReactNode, useEffect, useId, useRef } from 'react';
+import { ButtonHTMLAttributes, CSSProperties, ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { dismiss, useApp } from '../store/app';
 import { useOutline } from '../store/engine';
 import { Icon, IconName } from './icons';
@@ -21,8 +21,17 @@ export function Slider({ label, value, min, max, step = 1, onChange, format = St
     </div>
   );
 }
-export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void }) {
-  return <div className="seg" role="radiogroup" aria-label={label}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.icon && <Icon name={o.icon} size={18} />}{o.label}</button>)}</div>;
+/** An exact number with buttons for small steps. */
+export function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  // While someone types, the box keeps what they typed, also when it is not a number yet.
+  const id = useId(), [text, setText] = useState<string | null>(null), ok = (v: number) => onChange(Math.min(max, Math.max(min, Math.round(v))));
+  return <div className="stepper"><label htmlFor={id}>{label}</label>
+    <button type="button" aria-label={`${label}: less`} disabled={value <= min} onClick={() => ok(value - 1)}><i aria-hidden="true">−</i></button>
+    <input id={id} type="number" min={min} max={max} step={1} value={text ?? value} onChange={(e) => { setText(e.target.value); const v = e.target.valueAsNumber; if (v >= min && v <= max) ok(v); }} onBlur={(e) => { const v = e.target.valueAsNumber; if (text !== null && Number.isFinite(v)) ok(v); setText(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    <button type="button" aria-label={`${label}: more`} disabled={value >= max} onClick={() => ok(value + 1)}><i aria-hidden="true">+</i></button></div>;
+}
+export function Segmented<T extends string>({ label, value, options, onChange, tall }: { label: string; value: T | null; options: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void; tall?: boolean }) {
+  return <div className={`seg ${tall ? 'tall' : ''}`} role="radiogroup" aria-label={label}>{options.map((o) => <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.icon && <Icon name={o.icon} size={tall ? 22 : 18} />}{o.label}</button>)}</div>;
 }
 export function Switch({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
   return <label className="switch"><span><b>{label}</b>{hint && <small>{hint}</small>}</span><input type="checkbox" role="switch" checked={value} onChange={(e) => onChange(e.target.checked)} /><i aria-hidden="true" /></label>;

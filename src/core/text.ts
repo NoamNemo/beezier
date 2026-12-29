@@ -31,6 +31,13 @@ export function visualOrder(text: string, rtl = isRtl(text)): { char: string; i:
   }
   return out.flat();
 }
+/** What the small preview shows: the first of the user's own lines that has this letter, otherwise the letter among its neighbours. */
+export function previewText(char: string, own: string | undefined, drawn: (c: string) => boolean): string {
+  const line = own?.split('\n').map((l) => l.trim()).find((l) => [...l].includes(char));
+  if (line) return line;
+  const [a, b] = dirOf(char) === 'R' ? ['ח', 'ס'] : /\p{Lu}|\d/u.test(char) ? ['H', 'O'] : ['n', 'o'], x = drawn(a) ? a : '', y = drawn(b) ? b : '';
+  return `${x}${char}${x}${y}${char}${y}`;
+}
 export interface Placed { char: string; i: number; x: number; adv: number; /** Kerning before this letter. */ kern: number; /** Logical pair the kerning belongs to. */ pair: string | null }
 export interface Line { glyphs: Placed[]; width: number; rtl: boolean }
 /** Breaks text into lines no wider than `max` (font units). `kern` takes a logical pair. */

@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { cornerAxis, keyOf, lineDirection, parseKey } from '../../core/edit';
 import { contoursBounds } from '../../core/geometry/curve';
 import { toSvgPath } from '../../core/geometry/outline-path';
-import type { Contour, Glyph, Metrics, Pt } from '../../core/model/types';
+import { guideX, heightsOf, Hit } from '../../core/guides';
+import type { Contour, Glyph, Guide, Metrics, Pt } from '../../core/model/types';
 import type { Out } from '../../workers/engine';
 import type { EditState, View } from './state';
 
@@ -34,19 +35,34 @@ export function selectionBox(f: Frame, cs: Contour[]): { x0: number; y0: number;
   const p = toScreen(f, { x: b.x0, y: b.y1 }), q = toScreen(f, { x: b.x1, y: b.y0 });
   return { x0: p.x - BOX, y0: p.y - BOX, x1: q.x + BOX, y1: q.y + BOX };
 }
-export const linesFor = (m: Metrics, hebrew: boolean): [string, number][] => (hebrew ? [['Hebrew letters', m.heb], ['Baseline', 0], ['Descender', m.desc]] : [['Ascender', m.asc], ['Capitals', m.cap], ['Small letters', m.xh], ['Baseline', 0], ['Descender', m.desc]]);
+/** Where the grip of a guide line sits, in pixels: level lines have it on the right, upright ones at the top. */
+const SIDE = 74, TOP = 74;
+export function gripPlaces(f: Frame, lines: Guide[]): Map<string, Pt> {
+  const out = new Map<string, Pt>(), level = lines.filter((g) => g.kind === 'level').map((g) => ({ id: g.id, x: f.w - SIDE, y: toScreen(f, { x: 0, y: g.at }).y })).sort((a, b) => a.y - b.y);
+  // Lines that are close together get their grips next to each other.
+  level.forEach((g, i) => { for (const o of level.slice(0, i)) if (g.y - o.y < 32 && o.x === g.x) g.x -= 32; out.set(g.id, { x: g.x, y: g.y }); });
+  for (const g of lines) if (g.kind === 'upright') out.set(g.id, { x: toScreen(f, { x: guideX(g, toFont(f, { x: 0, y: TOP }).y), y: 0 }).x, y: TOP });
+  return out;
+}
+/** The font's own heights as lines that can be moved. */
+export const heightLines = (m: Metrics, hebrew: boolean): Guide[] => heightsOf(m, hebrew).flatMap((h) => (h.key ? [{ id: h.key, name: h.name, kind: 'level' as const, at: h.y }] : []));
 
-export interface SceneProps { f: Frame; glyph: Glyph; out?: Out; metrics: Metrics; hebrew: boolean; ghost: { d: string; line: boolean; w: number } | null; s: Pick<EditState, 'sel' | 'shapes' | 'tool' | 'active' | 'solid'>; snapped: { x?: number; y?: number } | null; labels?: boolean; children?: ReactNode; imageLocked?: boolean }
+export interface SceneProps { f: Frame; glyph: Glyph; out?: Out; metrics: Metrics; hebrew: boolean; guides: Guide[]; ghost: { d: string; line: boolean; w: number } | null; s: Pick<EditState, 'sel' | 'shapes' | 'tool' | 'active' | 'solid' | 'guide'>; snapped: Hit | null; labels?: boolean; children?: ReactNode; imageLocked?: boolean }
 /** Draws the letter being edited. Used for the main view and for the magnifier. */
-export function Scene({ f, glyph, out, metrics, hebrew, ghost, s, snapped, labels = true, children }: SceneProps) {
-  const { k } = f.v, o = toScreen(f, { x: 0, y: 0 }), T = `translate(${o.x} ${o.y}) scale(${k} ${k})`, cs = glyph.contours, x0 = out?.contours.length ? out.originX : 0, adv = out?.contours.length ? out.advance : 0;
-  const points = !s.solid && (s.tool === 'select' || s.tool === 'line' || s.tool === 'shape' || s.tool === 'knife'), sel = new Set(s.sel), img = glyph.image, corner = img && toScreen(f, { x: img.x, y: img.y });
+export function Scene({ f, glyph, out, metrics, hebrew, guides, ghost, s, snapped, labels = true, children }: SceneProps) {
+  const { k } = f.v, o = toScreen(f, { x: 0, y: 0 }), T = `translate(${o.x} ${o.y}) scale(${k} ${k})`, cs = glyph.contours, moving = s.tool === 'guides', x0 = out?.contours.length ? out.originX : 0, adv = out?.contours.length ? out.advance : 0;
+  const points = !s.solid && (s.tool === 'select' || s.tool === 'line' || s.tool === 'shape' || s.tool === 'knife'), sel = new Set(s.sel), img = glyph.image, corner = img && toScreen(f, { x: img.x, y: img.y }), grips = moving && labels ? gripPlaces(f, [...heightLines(metrics, hebrew), ...guides]) : null;
   return <>
-    {linesFor(metrics, hebrew).map(([name, y]) => { const Y = toScreen(f, { x: 0, y }).y; return <g key={name}><line x1={0} x2={f.w} y1={Y} y2={Y} className={`guide ${y ? '' : 'base'} ${snapped?.y === y ? 'hot' : ''}`} />{labels && <text x={8} y={Y - 5} className="guide-name">{name}</text>}</g>; })}
+    {heightsOf(metrics, hebrew).map(({ name, y, key }) => { const Y = toScreen(f, { x: 0, y }).y, on = moving && key === s.guide; return <g key={name}><line x1={0} x2={f.w} y1={Y} y2={Y} className={`guide ${y ? '' : 'base'} ${snapped?.y === y ? 'hot' : ''} ${on ? 'on' : ''}`} />{labels && <text x={8} y={Y - 5} className="guide-name">{name}</text>}</g>; })}
+    {guides.map((g) => {
+      const on = moving && g.id === s.guide, level = g.kind === 'level', at = (Y: number) => ({ x: toScreen(f, { x: guideX(g, toFont(f, { x: 0, y: Y }).y), y: 0 }).x, y: Y }), Y = toScreen(f, { x: 0, y: g.at }).y, a = level ? { x: 0, y: Y } : at(0), b = level ? { x: f.w, y: Y } : at(f.h), grip = grips?.get(g.id);
+      return <g key={g.id}><line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`guide own ${(level ? snapped?.y === g.at : snapped?.guide === g.id) ? 'hot' : ''} ${on ? 'on' : ''}`} />
+        {labels && <text x={level ? (grip ? grip.x - 18 : f.w - 8) : at(TOP - 6).x + (grip ? 16 : 6)} y={level ? Y - 5 : TOP - 6} textAnchor={level ? 'end' : undefined} className="guide-name own">{g.name}</text>}</g>;
+    })}
     {!!adv && [x0, x0 + adv].map((x, i) => { const X = toScreen(f, { x, y: 0 }).x; return <line key={i} x1={X} x2={X} y1={0} y2={f.h} className="side" />; })}
     {img && corner && <image href={img.src} x={corner.x} y={corner.y} width={img.w * k} height={img.h * k} opacity={img.opacity} preserveAspectRatio="none" />}
     {ghost && <path d={ghost.d} transform={T} className={ghost.line ? 'ghost line' : 'ghost'} strokeWidth={ghost.w} />}
-    {out && !!out.contours.length && <path d={out.d} transform={`translate(${o.x + x0 * k} ${o.y}) scale(${k})`} className={points ? 'ink pale' : 'ink'} />}
+    {out && !!out.contours.length && <path d={out.d} transform={`translate(${o.x + x0 * k} ${o.y}) scale(${k})`} className={points || moving ? 'ink pale' : 'ink'} />}
     {points && !glyph.components && cs.map((c, i) => {
       const on = s.shapes.includes(i), d = toSvgPath([c]);
       return <g key={i}>
@@ -69,6 +85,8 @@ export function Scene({ f, glyph, out, metrics, hebrew, ghost, s, snapped, label
       return q.smooth ? <circle key={key} cx={p.x} cy={p.y} r={r} className={`pt ${on ? 'on' : ''}`} /> : <rect key={key} x={p.x - r} y={p.y - r} width={r * 2} height={r * 2} rx={1.500} className={`pt ${on ? 'on' : ''}`} />;
     }))}
     {snapped?.x !== undefined && (() => { const X = toScreen(f, { x: snapped.x!, y: 0 }).x; return <line x1={X} x2={X} y1={0} y2={f.h} className="guide hot" />; })()}
+    {[...heightLines(metrics, hebrew), ...guides].map((g, i, all) => (grips ? <Grip key={g.id} p={grips.get(g.id)!} on={g.id === s.guide} upright={g.kind === 'upright'} own={i >= all.length - guides.length} /> : null))}
     {children}
   </>;
 }
+const Grip = ({ p, on, own, upright }: { p: Pt; on: boolean; own?: boolean; upright?: boolean }) => <g className={`grip ${own ? 'own' : ''} ${on ? 'on' : ''}`} transform={`translate(${p.x} ${p.y})${upright ? ' rotate(90)' : ''}`}><circle r={12} /><path d="M-4 -2.500L0 -6.500L4 -2.500M-4 2.500L0 6.500L4 2.500" /></g>;
