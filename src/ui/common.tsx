@@ -57,7 +57,8 @@ export function FileButton({ accept, multiple, capture, onFiles, children, kind,
   const ref = useRef<HTMLInputElement>(null);
   return <><Button kind={kind} icon={icon} className={className} onClick={() => ref.current!.click()}>{children}</Button><input ref={ref} type="file" hidden accept={accept} multiple={multiple} capture={capture} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onFiles(f); }} /></>;
 }
-export function download(data: BlobPart, name: string, type: string) {
+/** Saves a file. Android adds an ending of its own ("My Font.otf.ttf") when it knows the type by another ending, so types are only named where they match. */
+export function download(data: BlobPart, name: string, type = 'application/octet-stream') {
   const url = URL.createObjectURL(new Blob([data], { type })), a = document.createElement('a');
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);

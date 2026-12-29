@@ -1,6 +1,6 @@
-<img src="public/icon.svg" alt="" width="96">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg"><img src="docs/logo-light.svg" alt="Beezier" width="480"></picture>
 
-# Beezier
+# Beezier: make your own font
 
 Draw, trace or write letters, and turn them into a real font. Free, open source, and made for people who have never made a font before. It runs in the browser on phones, tablets and computers. There is no account and no upload: everything happens on your device, also without a connection.
 

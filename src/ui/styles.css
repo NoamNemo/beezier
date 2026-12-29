@@ -114,10 +114,7 @@ dialog.sheet::backdrop { background: #0a0f1b73; }
 /* start screen */
 .start { max-width: 1040px; margin: 0 auto; padding: calc(26px + env(safe-area-inset-top)) 18px 60px; display: grid; gap: 34px; }
 .hero { position: relative; display: grid; gap: 12px; padding: 0 0 6px; }
-.brand { display: flex; align-items: flex-end; gap: 14px; }
-.brand b { font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.6; }
-.brand img { width: 176px; height: auto; }
-@media (min-width: 1060px) { .brand img { position: absolute; right: 0; bottom: 0; width: 350px; } }
+.brand svg { display: block; width: min(100%, 460px); height: auto; margin-bottom: 6px; }
 .hero h1 { font-size: clamp(2.3rem, 9vw, 4.2rem); line-height: 1; }
 .hero p { max-width: 46ch; color: var(--soft); font-size: 1.05rem; }
 .ways { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }

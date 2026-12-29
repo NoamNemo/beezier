@@ -10,7 +10,6 @@ import { Icon } from './icons';
 import { FillEmpty } from './Letters';
 
 type Format = 'otf' | 'ttf' | 'woff2';
-const MIME = { otf: 'font/otf', ttf: 'font/ttf', woff2: 'font/woff2' };
 export function Finish() {
   const p = useApp((s) => s.project!), [issues, setIssues] = useState<Issue[] | null>(null), [fill, setFill] = useState(false), [busy, setBusy] = useState(''), credits = creditsOf(p), drawn = p.order.filter((c) => isDrawn(p, c)).length;
   useEffect(() => { let on = true; const t = setTimeout(() => engine.call<Issue[]>('check').then((r) => on && setIssues(r), oops), 120); return () => { on = false; clearTimeout(t); }; }, [p.glyphs, p.style, p.metrics]);
@@ -25,7 +24,7 @@ export function Finish() {
   const meta = (m: Partial<Meta>, key: string) => change((q) => ({ ...q, meta: { ...q.meta, ...m } }), key), file = `${p.meta.family.trim() || 'My Font'}${p.meta.style === 'Regular' ? '' : ` ${p.meta.style}`}`;
   const save = async (format: Format) => {
     setBusy(format);
-    try { const f = await engine.call<{ data: Uint8Array<ArrayBuffer>; chars: string[] }>('font', format); download(f.data, `${file}.${format}`, MIME[format]); toast(`${file}.${format} saved, with ${f.chars.length} characters.`); } catch (e) { oops(e); }
+    try { const f = await engine.call<{ data: Uint8Array<ArrayBuffer>; chars: string[] }>('font', format); download(f.data, `${file}.${format}`); toast(`${file}.${format} saved, with ${f.chars.length} characters.`); } catch (e) { oops(e); }
     setBusy('');
   };
   const auto = issues?.filter((i) => i.fix && i.id !== 'missing') ?? [];
@@ -47,7 +46,7 @@ export function Finish() {
             <Get first name="Font for your devices" text="OTF. Best for computers, tablets and design apps." busy={busy === 'otf'} off={!drawn || !!busy} onClick={() => void save('otf')} />
             <Get name="Older programs" text="TTF. If the first one is not accepted." busy={busy === 'ttf'} off={!drawn || !!busy} onClick={() => void save('ttf')} />
             <Get name="Websites" text="WOFF2. Small and fast to load." busy={busy === 'woff2'} off={!drawn || !!busy} onClick={() => void save('woff2')} />
-            <Get name="Backup" text="Keep it, or go on working on another device." off={false} onClick={() => download(JSON.stringify(p), `${file}.beezier`, 'application/json')} />
+            <Get name="Backup" text="Keep it, or go on working on another device." off={false} onClick={() => download(JSON.stringify(p), `${file}.beezier`)} />
           </div>
           <Install />
         </section>

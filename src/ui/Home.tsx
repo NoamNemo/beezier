@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import bee from '../assets/bee.svg';
+import logo from '../assets/logo.svg?raw';
 import looks from '../assets/starters.json';
 import { DEFAULT_SETS, SetId } from '../core/charsets';
 import { duplicateProject, newProject, parseProject } from '../core/model/project';
@@ -25,8 +25,9 @@ export function Home() {
   const begin = (p: Project, to: Screen, char?: string) => { void navigator.storage?.persist?.(); openProject(p, true, to, char); };
   const openFile = async ([f]: File[]) => {
     try {
-      if (/\.(json|beezier)$/i.test(f.name)) begin(parseProject(await f.text()), 'letters');
-      else begin(await engine.call<Project>('open', await f.arrayBuffer(), f.name), 'letters');
+      // Phones sometimes change the ending of a file name, so look inside: a backup is text that starts with a brace.
+      const backup = /^\s*\{/.test(await f.slice(0, 64).text()) || /\.(json|beezier)$/i.test(f.name);
+      begin(backup ? parseProject(await f.text()) : await engine.call<Project>('open', await f.arrayBuffer(), f.name), 'letters');
     } catch (e) { oops(e); }
   };
   const erase = async (e: Entry) => {
@@ -36,7 +37,7 @@ export function Home() {
   };
   return (
     <main className="start">
-      <header className="hero"><div className="brand"><b>Beezier</b><img src={bee} alt="" width="460" height="230" /></div><h1>Make your own font</h1><p>Write, draw or trace your letters. Beezier evens them out, spaces them and gives you a real font to install. It is free, works offline, and your drawings stay on this device.</p></header>
+      <header className="hero"><div className="brand" dangerouslySetInnerHTML={{ __html: logo }} /><h1>Make your own font</h1><p>Write, draw or trace your letters. Beezier evens them out, spaces them and gives you a real font to install. It is free, works offline, and your drawings stay on this device.</p></header>
       {!!fonts?.length && <section className="stack" aria-label="Your fonts">
         <h2>Your fonts</h2>
         <div className="fonts">{fonts.map((f) => (
@@ -55,7 +56,7 @@ export function Home() {
           <Way art="ready" off={none} title="Change a ready-made alphabet" text="A complete font from the first minute. Make it yours, letter by letter." onClick={() => setReady(true)} />
           <Way art="paper" off={none} title="Write on paper" text="Print a page, fill it in, take a photo. All letters are read at once." onClick={() => begin(newProject(name(), null, 'round', sets), 'paper')} />
           <Way art="draw" off={none} title="Draw on screen" text="Brush, lines and shapes, with a faint letter to follow if you like." onClick={() => begin(newProject(name(), null, 'round', sets), 'edit', sets.includes('english') ? 'a' : 'א')} />
-          <div className="way"><Art k="open" /><div className="stack" style={{ gap: 6 }}><span><b>Open a file</b><span className="soft">A font (OTF, TTF, WOFF) or a Beezier backup.</span></span><FileButton accept=".otf,.ttf,.woff,.woff2,.json,.beezier,font/*,application/json" onFiles={openFile} icon="open">Choose file</FileButton></div></div>
+          <div className="way"><Art k="open" /><div className="stack" style={{ gap: 6 }}><span><b>Open a file</b><span className="soft">A font (OTF, TTF, WOFF) or a Beezier backup.</span></span><FileButton accept={/Android/.test(navigator.userAgent) ? '' : '.otf,.ttf,.woff,.woff2,.json,.beezier,font/*,application/json'} onFiles={openFile} icon="open">Choose file</FileButton></div></div>
         </div>
       </section>
       <footer className="hint">Open source under the GPL. The fonts you make are yours. Ready-made alphabets come from open source fonts and stay under the SIL Open Font License. <a href="licenses.txt" target="_blank" rel="noreferrer">All licences</a></footer>
@@ -63,7 +64,7 @@ export function Home() {
       {menu && <Sheet title={menu.family} onClose={() => setMenu(null)}><ActionList onDone={() => setMenu(null)} items={[
         { label: 'Open', icon: 'open', run: () => { location.hash = `#/${menu.id}/letters`; } },
         { label: 'Make a copy', icon: 'copy', run: async () => { const p = await loadProject(menu.id); if (p) { const c = duplicateProject(p); await saveProject(c, { ...menu, id: c.id, family: c.meta.family, updated: c.updated }); await refresh(); } } },
-        { label: 'Download backup', icon: 'finish', hint: 'A file you can open on another device', run: async () => { const p = await loadProject(menu.id); if (p) download(JSON.stringify(p), `${p.meta.family}.beezier`, 'application/json'); } },
+        { label: 'Download backup', icon: 'finish', hint: 'A file you can open on another device', run: async () => { const p = await loadProject(menu.id); if (p) download(JSON.stringify(p), `${p.meta.family}.beezier`); } },
         { label: 'Delete', icon: 'trash', danger: true, run: () => void erase(menu) },
       ]} /></Sheet>}
     </main>

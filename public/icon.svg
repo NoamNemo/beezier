@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2445d8"/><g transform="translate(256 256) scale(1) translate(-256 -256)">
-<path d="M74 336C78 452 220 470 232 340" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round"/><circle cx="74" cy="336" r="23" fill="#fff" stroke="#ff7d74" stroke-width="13"/>
-<g transform="translate(262 270) rotate(-12) scale(1.86)">
-<path d="M-70 -9L-94 4L-68 16z" fill="#16203a"/>
-<g fill="#fff" stroke="#16203a" stroke-width="6"><ellipse cx="-24" cy="-68" rx="25" ry="42" transform="rotate(-26 -24 -68)"/><ellipse cx="16" cy="-72" rx="23" ry="40" transform="rotate(10 16 -72)"/></g>
-<g stroke="#ff7d74" stroke-width="7" stroke-linecap="round"><path d="M50 -36L68 -78M64 -24L104 -52"/><g fill="#fff"><circle cx="70" cy="-83" r="10"/><circle cx="110" cy="-56" r="10"/></g></g>
-<clipPath id="b"><ellipse rx="76" ry="56"/></clipPath>
-<ellipse rx="76" ry="56" fill="#ffc531"/><path d="M-50 -60h22v120h-22zM-6 -60h22v120h-22z" fill="#16203a" clip-path="url(#b)"/><ellipse rx="76" ry="56" fill="none" stroke="#16203a" stroke-width="6"/>
-<circle cx="46" cy="-9" r="7" fill="#16203a"/><path d="M38 14q10 11 21 3" fill="none" stroke="#16203a" stroke-width="6" stroke-linecap="round"/>
-</g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2445d8"/><g stroke="#ff7d74" stroke-width="13" stroke-linecap="round" fill="#fff" transform="translate(256 256) scale(0.92) translate(-256 -256)"><path d="M326 110L346 56M352 124L404 88"/><circle cx="349" cy="48" r="17"/><circle cx="415" cy="80" r="17"/></g><path fill="#ffc531" transform="translate(243.1 287.3) scale(0.460) translate(-270 340)" d="M506-388L489-417C460-440 427-454 390-455C429-491 492-557 492-613L491-630L480-653L454-670C432-676 411-679 388-679C263-679 136-583 86-470C74-444 67-416 60-389C43-322 33-253 33-184C33-127 40-67 71-18C78-7 91 0 103 0C107 0 111-1 115-2C244-41 362-119 443-229C469-265 507-325 507-371M389-602C396-602 403-601 411-600C367-512 216-413 133-362C139-389 146-419 158-444C201-527 291-602 389-602M110-184C110-212 112-241 116-269L119-264C153-278 187-295 220-311C263-332 340-378 386-378C402-378 415-374 429-365C420-335 403-306 385-280C321-190 227-124 123-86C112-117 110-151 110-184"/></svg>

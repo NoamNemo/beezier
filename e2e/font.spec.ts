@@ -66,3 +66,12 @@ test('accessibility of every screen, light and dark', async ({ page }) => {
     void spots;
   }
 });
+test('phones keep the names of saved files, and changed names still open', async ({ page }) => {
+  // Android adds ".ttf" to "My Font.otf" when the file is announced as a font, and ".json" to a backup announced as JSON.
+  await page.addInitScript(() => { const make = URL.createObjectURL.bind(URL), types: string[] = ((window as any).types = []); URL.createObjectURL = (b: Blob) => { types.push(b.type); return make(b); }; });
+  await ready(page); await tab(page, 'Finish'); await page.evaluate(() => { (window as any).types.length = 0; });
+  const font = await get(page, 'Font for your devices'), backup = await get(page, 'Backup');
+  expect(font.name).toBe('My Font.otf'); expect(font.data.subarray(0, 4).toString()).toBe('OTTO');
+  expect(await page.evaluate(() => (window as any).types)).toEqual(['application/octet-stream', 'application/octet-stream']);
+  for (const f of [{ name: 'My Font.beezier.bin', buffer: backup.data }, { name: 'My_Font.otf.ttf', buffer: font.data }]) { await page.goto('./'); await choose(page, page.getByRole('button', { name: 'Choose file' }), { ...f, mimeType: '' }); await expect(page.locator('.cell .glyph').first()).toBeVisible(); }
+});
