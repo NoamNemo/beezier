@@ -12,6 +12,7 @@ const lib = (name, about) => { const p = JSON.parse(readFileSync(at(`node_module
 const parts = [
   ...[['Heebo', 'heebo'], ['Rubik (also used for the text in the app)', 'rubik'], ['Frank Ruhl Libre', 'frank-ruhl-libre'], ['Secular One', 'secular-one'], ['Amatic SC', 'amatic-sc']].map(([n, p]) => [`${n} (SIL Open Font License 1.1). Changed: turned into editable starting letters.`, read(`node_modules/@fontsource/${p}/LICENSE`)]),
   ['Relief SingleLine (SIL Open Font License 1.1). Changed: turned into editable starting letters.', read('scripts/sources/relief-singleline-OFL.txt')],
+  ['Mochiy Pop One (SIL Open Font License 1.1). Used for the letters of the Beezier logo. Changed: thinner lines and rounder corners.', read('scripts/sources/mochiy-pop-one-OFL.txt')],
   lib('esm-potrace-wasm', 'Potrace by Peter Selinger, version 2 or any later version'),
   ['clipper2-wasm 0.4.0 (BSL-1.0): Clipper2 by Angus Johnson', BSL],
   lib('paper'), lib('opentype.js'), lib('wawoff2', 'contains Google woff2 and brotli, MIT'), lib('pdf-lib'), ['js-aruco2 2.0.0 (MIT, BSD)', read('src/vendor/LICENSE-js-aruco2.txt')],

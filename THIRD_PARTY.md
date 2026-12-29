@@ -4,7 +4,7 @@ The full licence texts are in [public/licenses.txt](public/licenses.txt), which 
 
 ## Fonts
 
-All are under the SIL Open Font License 1.1. They were changed into editable starting letters.
+All are under the SIL Open Font License 1.1. The ready-made alphabets were changed into editable starting letters.
 
 | Font | Used for |
 |---|---|
@@ -14,6 +14,7 @@ All are under the SIL Open Font License 1.1. They were changed into editable sta
 | [Secular One](https://github.com/googlefonts/secular) | Ready-made alphabet |
 | [Amatic SC](https://github.com/googlefonts/AmaticSC) | Ready-made alphabet |
 | [Relief SingleLine](https://github.com/isdat-type/Relief-SingleLine) | Ready-made alphabet drawn with lines |
+| [Mochiy Pop One](https://github.com/fontdasu/Mochiypop) | The Beezier logo: made thinner and rounder, and the bee's body is its z upside down |
 
 ## Libraries
 
